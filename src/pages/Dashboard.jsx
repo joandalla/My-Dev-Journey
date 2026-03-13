@@ -1,52 +1,146 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useProjects } from "../hooks/useProjects";
+import { useSnippets } from "../hooks/useSnippets";
+import { useNotes } from "../hooks/useNotes";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
 
 function Dashboard() {
   const { darkMode, toggleDarkMode } = useTheme();
   const { user } = useAuth();
-  const { projects, isLoading } = useProjects();
+  const { projects, isLoading: projectsLoading } = useProjects();
+  const { snippets, isLoading: snippetsLoading } = useSnippets();
+  const { notes, isLoading: notesLoading } = useNotes();
 
-  // useMemo für Statistiken - wird nur neu berechnet wenn sich projects ändert
+  const [chartReady, setChartReady] = useState(false);
+  const chartContainerRef = useRef(null);
+
+  useEffect(() => {
+    // Wir warten, bis der Container tatsächlich eine Größe hat
+    if (!chartContainerRef.current) return;
+
+    const checkSize = () => {
+      if (chartContainerRef.current) {
+        const { width, height } =
+          chartContainerRef.current.getBoundingClientRect();
+        if (width > 0 && height > 0) {
+          setChartReady(true);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // Sofort prüfen
+    if (checkSize()) return;
+
+    // Falls nicht, ResizeObserver verwenden
+    const observer = new ResizeObserver(() => {
+      checkSize() && observer.disconnect();
+    });
+    observer.observe(chartContainerRef.current);
+
+    // Fallback: nach 1000 ms trotzdem aktivieren
+    const timeout = setTimeout(() => {
+      setChartReady(true);
+      observer.disconnect();
+    }, 1000);
+
+    return () => {
+      observer.disconnect();
+      clearTimeout(timeout);
+    };
+  }, []);
+
+  // Statistiken (useMemo) – bleibt gleich
   const stats = useMemo(() => {
     console.log("📊 Statistiken neu berechnet");
+    const totalProjects = projects.length;
+    const activeProjects = projects.filter((p) => p.status === "active").length;
+    const completedProjects = projects.filter(
+      (p) => p.status === "completed",
+    ).length;
+    const totalSnippets = snippets.length;
+    const totalNotes = notes.length;
+    const favoriteSnippets = snippets.filter((s) => s.isFavorite).length;
+    const favoriteNotes = notes.filter((n) => n.isFavorite).length;
 
-    const total = projects.length;
-    const active = projects.filter((p) => p.status === "active").length;
-    const completed = projects.filter((p) => p.status === "completed").length;
+    const progress =
+      totalProjects > 0
+        ? Math.round((completedProjects / totalProjects) * 100)
+        : 0;
 
-    // Fortschritt in Prozent
-    const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
-
-    // Neueste 3 Projekte
     const latestProjects = [...projects]
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       .slice(0, 3);
 
-    // Meistgenutzte Technologien
     const techCount = {};
     projects.forEach((p) => {
       p.technologies?.forEach((tech) => {
         techCount[tech] = (techCount[tech] || 0) + 1;
       });
     });
-
     const topTechnologies = Object.entries(techCount)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
       .map(([name, count]) => ({ name, count }));
 
     return {
-      total,
-      active,
-      completed,
+      totalProjects,
+      activeProjects,
+      completedProjects,
+      totalSnippets,
+      totalNotes,
+      favoriteSnippets,
+      favoriteNotes,
       progress,
       latestProjects,
       topTechnologies,
     };
-  }, [projects]);
+  }, [projects, snippets, notes]);
+
+  // Aktivitätsdaten (letzte 7 Tage)
+  const activityData = useMemo(() => {
+    const last7Days = [...Array(7)]
+      .map((_, i) => {
+        const date = new Date();
+        date.setDate(date.getDate() - i);
+        return date.toISOString().split("T")[0];
+      })
+      .reverse();
+
+    return last7Days.map((date) => {
+      const projectsCount = projects.filter((p) =>
+        p.createdAt?.startsWith(date),
+      ).length;
+      const snippetsCount = snippets.filter((s) =>
+        s.createdAt?.startsWith(date),
+      ).length;
+      const notesCount = notes.filter((n) =>
+        n.createdAt?.startsWith(date),
+      ).length;
+
+      return {
+        date: new Date(date).toLocaleDateString("de-DE", { weekday: "short" }),
+        Projekte: projectsCount,
+        Snippets: snippetsCount,
+        Notizen: notesCount,
+        Gesamt: projectsCount + snippetsCount + notesCount,
+      };
+    });
+  }, [projects, snippets, notes]);
+
+  const isLoading = projectsLoading || snippetsLoading || notesLoading;
 
   if (isLoading) {
     return (
@@ -58,7 +152,7 @@ function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Welcome Header */}
+      {/* Header */}
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
@@ -77,31 +171,34 @@ function Dashboard() {
       </div>
 
       {/* Statistik-Karten */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
           <div className="text-3xl mb-2">📊</div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Gesamt</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Projekte gesamt
+          </p>
           <p className="text-2xl font-bold text-gray-900 dark:text-white">
-            {stats.total}
+            {stats.totalProjects}
           </p>
         </div>
-
         <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
-          <div className="text-3xl mb-2">🔄</div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Aktiv</p>
-          <p className="text-2xl font-bold text-blue-600">{stats.active}</p>
+          <div className="text-3xl mb-2">📝</div>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Snippets</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">
+            {stats.totalSnippets}
+          </p>
         </div>
-
         <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
-          <div className="text-3xl mb-2">✅</div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Fertig</p>
-          <p className="text-2xl font-bold text-green-600">{stats.completed}</p>
+          <div className="text-3xl mb-2">📒</div>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Notizen</p>
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">
+            {stats.totalNotes}
+          </p>
         </div>
-
         <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
           <div className="text-3xl mb-2">📈</div>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Fortschritt
+            Projektfortschritt
           </p>
           <p className="text-2xl font-bold text-purple-600">
             {stats.progress}%
@@ -115,7 +212,71 @@ function Dashboard() {
         </div>
       </div>
 
-      {/* Zwei Spalten Layout */}
+      {/* Zweite Reihe: Status-Karten */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Aktive Projekte
+          </p>
+          <p className="text-2xl font-bold text-blue-600">
+            {stats.activeProjects}
+          </p>
+        </div>
+        <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Favorisierte Snippets
+          </p>
+          <p className="text-2xl font-bold text-yellow-600">
+            {stats.favoriteSnippets}
+          </p>
+        </div>
+        <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Favorisierte Notizen
+          </p>
+          <p className="text-2xl font-bold text-yellow-600">
+            {stats.favoriteNotes}
+          </p>
+        </div>
+      </div>
+
+      {/* Aktivitätsdiagramm – mit extra stabiler Bedingung */}
+      <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
+        <h2 className="text-xl font-bold text-gray-800 dark:text-white mb-4">
+          📊 Aktivitäten (letzte 7 Tage)
+        </h2>
+
+        <div
+          ref={chartContainerRef}
+          className="w-full"
+          style={{ height: "400px", minHeight: "400px" }}
+        >
+          {chartReady ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={activityData}
+                margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="Projekte" fill="#3b82f6" />
+                <Bar dataKey="Snippets" fill="#10b981" />
+                <Bar dataKey="Notizen" fill="#f59e0b" />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-full w-full flex items-center justify-center bg-gray-50 dark:bg-gray-700 rounded-lg">
+              <div className="animate-pulse text-gray-400">
+                Lade Diagramm...
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Neueste Projekte und Top Technologien */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Neueste Projekte */}
         <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
@@ -175,7 +336,7 @@ function Dashboard() {
                     <div
                       className="h-full bg-blue-500 rounded-full"
                       style={{
-                        width: `${Math.min(100, (tech.count / stats.total) * 100)}%`,
+                        width: `${Math.min(100, (tech.count / stats.totalProjects) * 100)}%`,
                       }}
                     ></div>
                   </div>

@@ -5,7 +5,7 @@ export const ACTIONS = {
   SET_FILTER: 'SET_FILTER',
   SET_LANGUAGE_FILTER: 'SET_LANGUAGE_FILTER',
   SET_LOADING: 'SET_LOADING',
-  SET_ERROR: 'SET_ERROR',
+  SET_ERROR: 'SET_ERROR'
 };
 
 export const initialState = {
@@ -14,56 +14,74 @@ export const initialState = {
   filter: 'all',
   languageFilter: 'all',
   isLoading: false,
-  error: null,
+  error: null
 };
 
-// Hilfsfunktion, die immer die gefilterte Liste neu berechnet
-const computeFiltered = (snippets, filter, languageFilter) => {
-  return snippets.filter((s) => {
-    const matchesFilter = filter === 'all' || (filter === 'favorites' && s.isFavorite);
-    const matchesLanguage = languageFilter === 'all' || s.language === languageFilter;
-    return matchesFilter && matchesLanguage;
-  });
+// Hilfsfunktion für Filter
+const applyFilters = (snippets, filter, languageFilter) => {
+  let filtered = snippets;
+  
+  if (filter === 'favorites') {
+    filtered = filtered.filter(s => s.isFavorite === true);
+  }
+  
+  if (languageFilter !== 'all') {
+    filtered = filtered.filter(s => s.language === languageFilter);
+  }
+  
+  return filtered;
 };
 
 export function snippetReducer(state = initialState, action) {
-  let newSnippets;
-  let newFiltered;
-
   switch (action.type) {
     case ACTIONS.ADD_SNIPPET: {
       const newSnippet = {
         ...action.payload,
         id: action.payload.id || Date.now() + Math.random(),
         createdAt: new Date().toISOString(),
-        isFavorite: action.payload.isFavorite || false,
+        isFavorite: action.payload.isFavorite || false
       };
-      newSnippets = [...state.snippets, newSnippet];
-      newFiltered = computeFiltered(newSnippets, state.filter, state.languageFilter);
-      return { ...state, snippets: newSnippets, filteredSnippets: newFiltered };
+      const newSnippets = [...state.snippets, newSnippet];
+      return {
+        ...state,
+        snippets: newSnippets,
+        filteredSnippets: applyFilters(newSnippets, state.filter, state.languageFilter)
+      };
     }
 
     case ACTIONS.UPDATE_SNIPPET: {
-      newSnippets = state.snippets.map((s) =>
+      const newSnippets = state.snippets.map(s =>
         s.id === action.payload.id ? { ...s, ...action.payload } : s
       );
-      newFiltered = computeFiltered(newSnippets, state.filter, state.languageFilter);
-      return { ...state, snippets: newSnippets, filteredSnippets: newFiltered };
+      return {
+        ...state,
+        snippets: newSnippets,
+        filteredSnippets: applyFilters(newSnippets, state.filter, state.languageFilter)
+      };
     }
 
     case ACTIONS.DELETE_SNIPPET: {
-      newSnippets = state.snippets.filter((s) => s.id !== action.payload);
-      newFiltered = computeFiltered(newSnippets, state.filter, state.languageFilter);
-      return { ...state, snippets: newSnippets, filteredSnippets: newFiltered };
+      const newSnippets = state.snippets.filter(s => s.id !== action.payload);
+      return {
+        ...state,
+        snippets: newSnippets,
+        filteredSnippets: applyFilters(newSnippets, state.filter, state.languageFilter)
+      };
     }
 
     case ACTIONS.SET_FILTER:
-      newFiltered = computeFiltered(state.snippets, action.payload, state.languageFilter);
-      return { ...state, filter: action.payload, filteredSnippets: newFiltered };
+      return {
+        ...state,
+        filter: action.payload,
+        filteredSnippets: applyFilters(state.snippets, action.payload, state.languageFilter)
+      };
 
     case ACTIONS.SET_LANGUAGE_FILTER:
-      newFiltered = computeFiltered(state.snippets, state.filter, action.payload);
-      return { ...state, languageFilter: action.payload, filteredSnippets: newFiltered };
+      return {
+        ...state,
+        languageFilter: action.payload,
+        filteredSnippets: applyFilters(state.snippets, state.filter, action.payload)
+      };
 
     case ACTIONS.SET_LOADING:
       return { ...state, isLoading: action.payload };

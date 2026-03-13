@@ -10,14 +10,14 @@ export const ACTIONS = {
 export const initialState = {
   notes: [],
   filteredNotes: [],
-  filter: 'all', 
+  filter: 'all',
   isLoading: false,
   error: null,
 };
 
-const computeFiltered = (notes, filter) => {
+const applyFilter = (notes, filter) => {
   if (filter === 'all') return notes;
-  if (filter === 'favorites') return notes.filter(n => n.isFavorite);
+  if (filter === 'favorites') return notes.filter(n => n.isFavorite === true);
   return notes;
 };
 
@@ -35,7 +35,7 @@ export function noteReducer(state = initialState, action) {
       return {
         ...state,
         notes: newNotes,
-        filteredNotes: computeFiltered(newNotes, state.filter),
+        filteredNotes: applyFilter(newNotes, state.filter),
       };
     }
 
@@ -48,7 +48,7 @@ export function noteReducer(state = initialState, action) {
       return {
         ...state,
         notes: newNotes,
-        filteredNotes: computeFiltered(newNotes, state.filter),
+        filteredNotes: applyFilter(newNotes, state.filter),
       };
     }
 
@@ -57,7 +57,7 @@ export function noteReducer(state = initialState, action) {
       return {
         ...state,
         notes: newNotes,
-        filteredNotes: computeFiltered(newNotes, state.filter),
+        filteredNotes: applyFilter(newNotes, state.filter),
       };
     }
 
@@ -65,7 +65,7 @@ export function noteReducer(state = initialState, action) {
       return {
         ...state,
         filter: action.payload,
-        filteredNotes: computeFiltered(state.notes, action.payload),
+        filteredNotes: applyFilter(state.notes, action.payload),
       };
 
     case ACTIONS.SET_LOADING:

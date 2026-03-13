@@ -1,11 +1,12 @@
-import { useReducer, useEffect } from "react";
+import { useReducer, useEffect, useCallback } from "react";
 import {
   snippetReducer,
   initialState,
   ACTIONS,
 } from "../reducers/snippetReducer";
+import { useLocalStorage } from "./useLocalStorage";
 
-// Demo-Snippets
+// Demo-Snippets (nur für den ersten Start)
 const DEMO_SNIPPETS = [
   {
     id: 1,
@@ -40,54 +41,84 @@ const DEMO_SNIPPETS = [
 ];
 
 export function useSnippets() {
-  const [state, dispatch] = useReducer(snippetReducer, initialState);
+  // LocalStorage für persistente Speicherung
+  const [savedSnippets, setSavedSnippets] = useLocalStorage("snippets", []);
 
+  // Reducer State initialisieren
+  const [state, dispatch] = useReducer(snippetReducer, {
+    ...initialState,
+    snippets: savedSnippets.length > 0 ? savedSnippets : [],
+  });
+
+  // Bei Änderungen in LocalStorage speichern
   useEffect(() => {
-    dispatch({ type: ACTIONS.SET_LOADING, payload: true });
+    if (state.snippets.length > 0) {
+      setSavedSnippets(state.snippets);
+    }
+  }, [state.snippets, setSavedSnippets]);
 
-    setTimeout(() => {
-      if (state.snippets.length === 0) {
+  // Demo-Daten laden, wenn keine gespeicherten Snippets vorhanden
+  useEffect(() => {
+    const loadDemoData = async () => {
+      if (savedSnippets.length === 0 && state.snippets.length === 0) {
+        dispatch({ type: ACTIONS.SET_LOADING, payload: true });
+
+        // Simuliere API-Aufruf
+        await new Promise((resolve) => setTimeout(resolve, 800));
+
         DEMO_SNIPPETS.forEach((snippet) => {
           dispatch({ type: ACTIONS.ADD_SNIPPET, payload: snippet });
         });
+
+        dispatch({ type: ACTIONS.SET_LOADING, payload: false });
       }
-      dispatch({ type: ACTIONS.SET_LOADING, payload: false });
-    }, 800);
+    };
+
+    loadDemoData();
+  }, []); // Nur beim ersten Laden ausführen
+
+  // Snippet hinzufügen
+  const addSnippet = useCallback((snippet) => {
+    dispatch({ type: ACTIONS.ADD_SNIPPET, payload: snippet });
   }, []);
 
-  const addSnippet = (snippet) => {
-    dispatch({ type: ACTIONS.ADD_SNIPPET, payload: snippet });
-  };
-
-  const updateSnippet = (snippet) => {
+  // Snippet aktualisieren
+  const updateSnippet = useCallback((snippet) => {
     dispatch({ type: ACTIONS.UPDATE_SNIPPET, payload: snippet });
-  };
+  }, []);
 
-  const deleteSnippet = (id) => {
+  // Snippet löschen
+  const deleteSnippet = useCallback((id) => {
     if (window.confirm("Snippet wirklich löschen?")) {
       dispatch({ type: ACTIONS.DELETE_SNIPPET, payload: id });
     }
-  };
+  }, []);
 
-  const toggleFavorite = (id) => {
-    const snippet = state.snippets.find((s) => s.id === id);
-    if (snippet) {
-      dispatch({
-        type: ACTIONS.UPDATE_SNIPPET,
-        payload: { id, isFavorite: !snippet.isFavorite },
-      });
-    }
-  };
+  // Favorit-Status togglen
+  const toggleFavorite = useCallback(
+    (id) => {
+      const snippet = state.snippets.find((s) => s.id === id);
+      if (snippet) {
+        dispatch({
+          type: ACTIONS.UPDATE_SNIPPET,
+          payload: { id, isFavorite: !snippet.isFavorite },
+        });
+      }
+    },
+    [state.snippets],
+  );
 
-  const setFilter = (filter) => {
+  // Filter setzen (Alle/Favoriten)
+  const setFilter = useCallback((filter) => {
     dispatch({ type: ACTIONS.SET_FILTER, payload: filter });
-  };
+  }, []);
 
-  const setLanguageFilter = (language) => {
+  // Sprachfilter setzen
+  const setLanguageFilter = useCallback((language) => {
     dispatch({ type: ACTIONS.SET_LANGUAGE_FILTER, payload: language });
-  };
+  }, []);
 
-  // Einzigartige Sprachen für Filter extrahieren
+  // Alle verfügbaren Sprachen extrahieren
   const languages = ["all", ...new Set(state.snippets.map((s) => s.language))];
 
   return {
